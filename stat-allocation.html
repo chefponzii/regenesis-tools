@@ -24,15 +24,40 @@ footer button{flex:1;font-size:14px}
 #copy{background:#ebca92;color:#161d28;font-weight:bold}
 input{width:100%}#note{margin-top:8px;color:#aee5ca;font-size:13px}
 @media(max-width:370px){article{padding:0 7px}.row{gap:4px}b:before{display:none}}
+nav{display:flex;gap:6px;margin:12px 0}
+nav button{flex:1;background:transparent;color:#bac4d4}
+nav [aria-selected=true]{border-color:#ebca92;color:#ebca92;background:#292729}
+[hidden]{display:none!important}
+label input{width:38%;cursor:text;text-align:center}
+#apply{background:#ebca92;color:#161d28;font-weight:bold}
+#error{color:#ffb3a9}
+output{width:auto;min-width:42px}
 </style>
 <main>
 <header><div><small>REGENESIS · STEP 4</small><h1>Stat Allocation</h1></div><div id="status" role="status"></div></header>
+<nav role="tablist" aria-label="Stat allocation">
+<button role="tab" aria-selected="true" aria-controls="calculator" id="calcTab">Calculator</button>
+<button role="tab" aria-selected="false" aria-controls="rules" id="rulesTab" tabindex="-1">Custom Rules</button>
+</nav>
+<div id="calculator" role="tabpanel" aria-labelledby="calcTab">
 <progress max="10" value="0" aria-label="Net points allocated"></progress>
-<p>Spend 10 points. Each Stat ranges from −2 to +4. Lowering a Stat refunds one point per step.</p>
+<p id="summary"></p>
 <section><select aria-label="Handbook examples"><option disabled selected>Custom allocation</option><option>Balanced</option><option>Specialized</option><option>Highly Specialized</option></select><button id="reset">Reset</button></section>
 <article></article>
 <footer><button id="copy">Copy stats</button></footer>
 <div id="note" role="status"></div><input hidden readonly aria-label="Copy manually">
+</div>
+<form hidden id="rules" role="tabpanel" aria-labelledby="rulesTab" novalidate>
+<p>Set the total your six Stats must add up to and the range allowed for each Stat. Use whole numbers.</p>
+<article id="fields">
+<label class="row">Stat Points<input type="number" required step="1" min="0" id="budget"></label>
+<label class="row">Minimum Stat<input type="number" required step="1" id="minimum"></label>
+<label class="row">Maximum Stat<input type="number" required step="1" id="maximum"></label>
+</article>
+<p id="error" role="alert"></p>
+<p id="preview"></p>
+<footer><button type="button" id="defaults">Restore defaults</button><button id="apply">Apply rules</button></footer>
+</form>
 </main>
 <script>
 const $=s=>document.querySelector(s);
@@ -41,7 +66,62 @@ const colors=['#ff9994','#ffb579','#87dbb0','#cbb0ff','#eed07b','#8fc8ff'];
 const presets=[[0,0,0,0,0,0],[2,2,2,1,2,1],[4,3,2,-1,2,0],[4,4,3,-2,3,-2]];
 const total=a=>a.reduce((x,y)=>x+y,0);
 const signed=x=>x>0?'+'+x:String(x);
-let stats=presets[0].slice();
+const defaults=[10,-2,4], key='regenesis.statRules.v1';
+const fields=['#budget','#minimum','#maximum'].map($);
+function validate([points,min,max]){
+ if(![points,min,max].every(n=>Number.isSafeInteger(n)&&Number.isSafeInteger(n*12)))return 'Enter a whole number in each field within the supported numeric range.';
+ if(points<0)return 'Stat Points must be zero or higher.';
+ if(min>max)return 'Minimum Stat must be no higher than Maximum Stat.';
+ if(points<6*min||points>6*max)return 'With these limits, the six Stats can total '+6*min+' to '+6*max+'. Adjust the budget or limits.';
+ return '';
+}
+let [budget,minimum,maximum]=defaults;
+try{
+ const saved=JSON.parse(localStorage.getItem(key));
+ if(Array.isArray(saved)&&saved.length===3&&!validate(saved))[budget,minimum,maximum]=saved;
+}catch{}
+function initial(min){return Array(6).fill(Math.max(0,min))}
+let stats=initial(minimum);
+function fits(values,points,min,max){
+ return total(values)<=points&&values.every(x=>x>=min&&x<=max);
+}
+function draft(){return fields.map(f=>f.valueAsNumber)}
+function preview(){
+ const values=draft(), problem=validate(values);
+ $('#error').textContent=problem;
+ $('#apply').disabled=!!problem;
+ $('#preview').textContent=problem?'':fits(stats,...values)?'Your current allocation will be kept.':'Applying these rules will reset each Stat to '+signed(Math.max(0,values[1]))+'.';
+}
+function fill(values){fields.forEach((f,i)=>f.value=values[i]);preview()}
+function switchTab(editing){
+ $('#calculator').hidden=editing;
+ $('#status').hidden=editing;
+ $('#rules').hidden=!editing;
+ [$('#calcTab'),$('#rulesTab')].forEach((tab,i)=>{
+  const active=Boolean(i)===editing;
+  tab.setAttribute('aria-selected',String(active));
+  tab.tabIndex=active?0:-1;
+  if(active)tab.focus();
+ });
+ if(editing)fill([budget,minimum,maximum]);
+}
+$('#calcTab').onclick=()=>switchTab(false);
+$('#rulesTab').onclick=()=>{if($('#rules').hidden)switchTab(true)};
+$('nav').onkeydown=e=>{
+ if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();switchTab($('#rules').hidden)}
+};
+$('#rules').oninput=preview;
+$('#defaults').onclick=()=>fill(defaults);
+$('#rules').onsubmit=e=>{
+ e.preventDefault();
+ if(validate(draft()))return preview();
+ [budget,minimum,maximum]=draft();
+ if(!fits(stats,budget,minimum,maximum))stats=initial(minimum);
+ render();
+ try{localStorage.setItem(key,JSON.stringify(draft()))}
+ catch{$('#note').textContent='Rules applied for this session only.'}
+ switchTab(false);
+};
 const rows=names.map((name,i)=>{
  const row=document.createElement('div');
  row.className='row';
@@ -54,27 +134,31 @@ const rows=names.map((name,i)=>{
  return row.children;
 });
 function render(){
- const left=10-total(stats);
+ const left=budget-total(stats);
+ $('#summary').textContent='Target total '+budget+' · Stat range '+signed(minimum)+' to '+signed(maximum)+'. Lowering a Stat refunds one point per step.';
+ presets.forEach((a,i)=>{if(i)$('select').options[i].disabled=total(a)!==budget||!fits(a,budget,minimum,maximum)});
+ $('select').disabled=Array.from($('select').options).every(o=>o.disabled);
  $('#status').innerHTML='<strong>'+left+'</strong>'+(left?'points left':'Complete');
- $('progress').value=10-left;
+ $('progress').max=budget||1;
+ $('progress').value=left?Math.max(0,budget-left):$('progress').max;
  $('select').selectedIndex=Math.max(0,presets.findIndex(a=>a.join()===stats.join()));
  rows.forEach((r,i)=>{
-  r[1].disabled=stats[i]<=-2;
+  r[1].disabled=stats[i]<=minimum;
   r[2].value=signed(stats[i]);
-  r[3].disabled=!left||stats[i]>=4;
+  r[3].disabled=!left||stats[i]>=maximum;
  });
  $('#note').textContent='';
  $('input').hidden=true;
 }
 $('select').onchange=e=>{stats=presets[e.target.selectedIndex].slice();render()};
-$('#reset').onclick=()=>{stats=presets[0].slice();render()};
+$('#reset').onclick=()=>{stats=initial(minimum);render()};
 async function copy(value,message){
  const field=$('input');
  field.hidden=true;
  try{await navigator.clipboard.writeText(value);$('#note').textContent=message}
  catch{field.value=value;field.hidden=false;field.select();$('#note').textContent='Copy the selected text below.'}
 }
-$('#copy').onclick=()=>copy(names.map((n,i)=>n+' '+signed(stats[i])).join(' · ')+' ('+total(stats)+'/10)','Stats copied.');
+$('#copy').onclick=()=>copy(names.map((n,i)=>n+' '+signed(stats[i])).join(' · ')+' ('+total(stats)+'/'+budget+')','Stats copied.');
 render();
 </script>
 </html>
