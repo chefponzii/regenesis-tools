@@ -31,7 +31,7 @@ input{width:100%}#note{margin-top:8px;color:#aee5ca;font-size:13px}
 <p>Spend 10 points. Each Stat ranges from −2 to +4. Lowering a Stat refunds one point per step.</p>
 <section><select aria-label="Handbook examples"><option disabled selected>Custom allocation</option><option>Balanced</option><option>Specialized</option><option>Highly Specialized</option></select><button id="reset">Reset</button></section>
 <article></article>
-<footer><button id="share">Share build</button><button id="copy">Copy stats</button></footer>
+<footer><button id="copy">Copy stats</button></footer>
 <div id="note" role="status"></div><input hidden readonly aria-label="Copy manually">
 </main>
 <script>
@@ -42,11 +42,6 @@ const presets=[[0,0,0,0,0,0],[2,2,2,1,2,1],[4,3,2,-1,2,0],[4,4,3,-2,3,-2]];
 const total=a=>a.reduce((x,y)=>x+y,0);
 const signed=x=>x>0?'+'+x:String(x);
 let stats=presets[0].slice();
-const hash=location.hash.slice(1);
-if(/^(-?[0-4],){5}-?[0-4]$/.test(hash)){
- const a=hash.split(',').map(Number);
- if(a.every(x=>x>=-2)&&total(a)<=10)stats=a;
-}
 const rows=names.map((name,i)=>{
  const row=document.createElement('div');
  row.className='row';
@@ -80,7 +75,6 @@ async function copy(value,message){
  catch{field.value=value;field.hidden=false;field.select();$('#note').textContent='Copy the selected text below.'}
 }
 $('#copy').onclick=()=>copy(names.map((n,i)=>n+' '+signed(stats[i])).join(' · ')+' ('+total(stats)+'/10)','Stats copied.');
-$('#share').onclick=()=>copy(location.href.split('#')[0]+'#'+stats.join(','),'Build link copied.');
 render();
 </script>
 </html>
