@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stat Allocation · ReGenesis</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#10151e;color:#f7f3e8;font:15px system-ui;color-scheme:dark}
+main{max-width:680px;margin:auto;padding:clamp(12px,4vw,26px)}
+header,section,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+small{color:#e1bf83;font:bold 11px system-ui;letter-spacing:2px}
+h1{font:normal clamp(24px,5vw,34px) Georgia;margin:5px 0}
+p,#status{font-size:13px;color:#bac4d4;line-height:1.5}
+#status{text-align:center;min-width:76px}strong{display:block;font:30px Georgia;color:#f1cc8e}
+progress{display:block;width:100%;height:9px;accent-color:#eac484;margin-top:9px}
+button,select,input{font:inherit;color:inherit;background:#202b3b;border:1px solid #394659;border-radius:8px;padding:0 12px;height:40px;cursor:pointer}
+button:enabled:hover,select:hover{background:#344359}button:disabled{opacity:.32;cursor:default}
+select{min-width:0;flex:1}
+article{margin:14px 0;border:1px solid #344050;border-radius:12px;background:#161e2a;padding:0 14px}
+.row{height:57px}.row+.row{border-top:1px solid #2b3545}
+b{flex:1;font-weight:550;color:var(--c)}b:before{content:'◆';font-size:12px;margin-right:10px}
+.row button{font-size:21px;width:42px;padding:0}
+output{font: bold 22px Georgia;text-align:center;width:45px}
+footer button{flex:1;font-size:14px}
+#copy{background:#ebca92;color:#161d28;font-weight:bold}
+input{width:100%}#note{margin-top:8px;color:#aee5ca;font-size:13px}
+@media(max-width:370px){article{padding:0 7px}.row{gap:4px}b:before{display:none}}
+</style>
+<main>
+<header><div><small>REGENESIS · STEP 4</small><h1>Stat Allocation</h1></div><div id="status" role="status"></div></header>
+<progress max="10" value="0" aria-label="Net points allocated"></progress>
+<p>Spend 10 points. Each Stat ranges from −2 to +4. Lowering a Stat refunds one point per step.</p>
+<section><select aria-label="Handbook examples"><option disabled selected>Custom allocation</option><option>Balanced</option><option>Specialized</option><option>Highly Specialized</option></select><button id="reset">Reset</button></section>
+<article></article>
+<footer><button id="share">Share build</button><button id="copy">Copy stats</button></footer>
+<div id="note" role="status"></div><input hidden readonly aria-label="Copy manually">
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const names=['Physical','Vitality','Awareness','Influence','Resolve','Arcana'];
+const colors=['#ff9994','#ffb579','#87dbb0','#cbb0ff','#eed07b','#8fc8ff'];
+const presets=[[0,0,0,0,0,0],[2,2,2,1,2,1],[4,3,2,-1,2,0],[4,4,3,-2,3,-2]];
+const total=a=>a.reduce((x,y)=>x+y,0);
+const signed=x=>x>0?'+'+x:String(x);
+let stats=presets[0].slice();
+const hash=location.hash.slice(1);
+if(/^(-?[0-4],){5}-?[0-4]$/.test(hash)){
+ const a=hash.split(',').map(Number);
+ if(a.every(x=>x>=-2)&&total(a)<=10)stats=a;
+}
+const rows=names.map((name,i)=>{
+ const row=document.createElement('div');
+ row.className='row';
+ row.innerHTML='<b style="--c:'+colors[i]+'">'+name+'</b><button aria-label="Decrease '+name+'">−</button><output aria-label="'+name+'"></output><button aria-label="Increase '+name+'">+</button>';
+ row.querySelectorAll('button').forEach((button,j)=>button.onclick=()=>{
+  stats[i]+=j?1:-1;
+  render();
+ });
+ $('article').append(row);
+ return row.children;
+});
+function render(){
+ const left=10-total(stats);
+ $('#status').innerHTML='<strong>'+left+'</strong>'+(left?'points left':'Complete');
+ $('progress').value=10-left;
+ $('select').selectedIndex=Math.max(0,presets.findIndex(a=>a.join()===stats.join()));
+ rows.forEach((r,i)=>{
+  r[1].disabled=stats[i]<=-2;
+  r[2].value=signed(stats[i]);
+  r[3].disabled=!left||stats[i]>=4;
+ });
+ $('#note').textContent='';
+ $('input').hidden=true;
+}
+$('select').onchange=e=>{stats=presets[e.target.selectedIndex].slice();render()};
+$('#reset').onclick=()=>{stats=presets[0].slice();render()};
+async function copy(value,message){
+ const field=$('input');
+ field.hidden=true;
+ try{await navigator.clipboard.writeText(value);$('#note').textContent=message}
+ catch{field.value=value;field.hidden=false;field.select();$('#note').textContent='Copy the selected text below.'}
+}
+$('#copy').onclick=()=>copy(names.map((n,i)=>n+' '+signed(stats[i])).join(' · ')+' ('+total(stats)+'/10)','Stats copied.');
+$('#share').onclick=()=>copy(location.href.split('#')[0]+'#'+stats.join(','),'Build link copied.');
+render();
+</script>
+</html>
